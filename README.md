@@ -1,202 +1,114 @@
 # SSE Server
 
-基于 Node.js + Express 的 Server-Sent Events 服务器，支持动态频道和 RESTful API 更新推送。
+基于 Node.js + Express 的 Server-Sent Events 服务，支持动态频道、REST API 推送、文件上传和内置 Web 聊天室。
 
 ## 功能特性
 
-- 动态频道管理 - 可创建任意名称的频道，订阅者自动加入
-- RESTful API 推送 - 通过 HTTP POST 推送消息到指定频道
-- 心跳保活 - 每 30 秒发送 ping 事件，维持连接
-- 断线重连支持 - 客户端可自动重连
-- 连接统计 - 查看当前频道和连接数
+- 动态频道管理：任意频道名，订阅时自动创建
+- SSE 实时推送：支持 `connected`、`message`、`ping` 事件
+- REST API 发布：通过 `/api/publish` 向指定频道推送消息
+- 内置聊天室：支持房间名、昵称、密码、本地草稿和消息数量配置
+- 消息去重：消息带唯一 ID，重连时不会重复显示最新消息
+- 可选加密：有密码时消息内容在浏览器端 AES-GCM 加密
+- 文件/图片发送：文件先上传到服务端，消息只广播文件 URL
+- 图片预览：图片消息可直接预览，点击查看大图
+- 访问日志：默认写入 `logs/access-YYYY-MM-DD.log`
 
 ## 快速开始
 
-### 安装
-
 ```bash
 npm install
-```
-
-### 启动
-
-```bash
 npm start
 ```
 
-服务器将在 `http://localhost:3000` 启动。
+`package.json` 中的启动脚本默认监听：
 
-访问 `http://localhost:3000` 可查看 Web 测试页面。
+```text
+http://localhost:8000
+```
 
-### 日志
+访问根路径即可打开聊天室：
 
-访问日志默认写入 `logs/access-YYYY-MM-DD.log`，可通过环境变量配置：
+```text
+http://localhost:8000/
+```
 
-- `LOG_DIR`：日志目录
-- `ACCESS_LOG_FILE`：日志文件名基准
-- `LOG_LEVEL`：日志级别
+## 聊天室
 
-字段包含：`method`、`path`、`status`、`durationMs`、`ip`、`userAgent`
+静态文件位于 `www/`：
 
----
+- `www/index.html`
+- `www/chat.css`
+- `www/chat.js`
+
+聊天室能力：
+
+- 聊天室名、密码、昵称、最多消息数保存到 `localStorage`
+- 消息输入草稿保存到 `localStorage`
+- 连接成功后自动隐藏连接设置，断开或连接失败时自动显示
+- 顶部上传按钮适配移动端文件选择
+- 桌面端支持拖拽文件到聊天区域发送
+- 剪切板按钮可发送剪切板图片/文件或文字
+- 图片可点击打开大图预览
+- 普通文件只显示文件卡片和下载按钮
+
+注意：密码会加密聊天消息内容和附件元信息，但上传到 `/uploads` 的文件本体当前不是端到端加密。
 
 ## API 文档
 
-### 1. SSE 订阅端点
+### SSE 订阅
 
-#### 订阅频道
-
-```
+```http
 GET /sse/:channel
 ```
 
-**参数**
-
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| channel | string | 是 | 频道名称，支持任意字符串 |
-
-**响应**
-
-SSE 流格式，持续保持连接。
-
-**事件**
-
-| 事件名 | 说明 |
-|--------|------|
-| connected | 连接成功时发送，包含频道信息和连接ID |
-| message | 普通消息，通过 `/api/publish` 发送 |
-| ping | 心跳，每 30 秒发送一次 |
-
-**示例**
+示例：
 
 ```bash
-curl -N http://localhost:3000/sse/news
+curl -N http://localhost:8000/sse/news
 ```
 
-```javascript
-const es = new EventSource('http://localhost:3000/sse/news');
+事件：
 
-es.addEventListener('connected', (e) => {
-  console.log('Connected:', JSON.parse(e.data));
-});
+| 事件名 | 说明 |
+| --- | --- |
+| connected | 连接成功，包含频道名和连接 ID |
+| message | 通过 `/api/publish` 广播的业务消息 |
+| ping | 心跳事件，每 30 秒发送一次 |
 
-es.onmessage = (e) => {
-  console.log('Message:', JSON.parse(e.data));
-};
+### 发布消息
 
-es.addEventListener('ping', (e) => {
-  console.log('Heartbeat:', JSON.parse(e.data));
-};
-```
-
----
-
-### 2. REST API
-
-#### 创建频道
-
-```
-POST /api/channels
-```
-
-**请求体**
-
-```json
-{
-  "name": "news"
-}
-```
-
-**响应**
-
-```json
-{
-  "success": true,
-  "channel": "news",
-  "connections": 0
-}
-```
-
----
-
-#### 删除频道
-
-```
-DELETE /api/channels/:name
-```
-
-**参数**
-
-| 参数 | 类型 | 说明 |
-|------|------|------|
-| name | string | 频道名称 |
-
-**响应**
-
-```json
-{
-  "success": true,
-  "message": "Channel news deleted"
-}
-```
-
----
-
-#### 列出所有频道
-
-```
-GET /api/channels
-```
-
-**响应**
-
-```json
-{
-  "channels": [
-    { "name": "news", "connections": 3 },
-    { "name": "orders", "connections": 2 }
-  ]
-}
-```
-
----
-
-#### 发布消息
-
-```
+```http
 POST /api/publish
+Content-Type: application/json
 ```
 
-**请求体**
+请求体：
 
 ```json
 {
   "channel": "news",
   "event": "message",
   "data": {
-    "title": "Hello",
-    "content": "World"
+    "id": "message-id",
+    "sender": "Alice",
+    "createdAt": 1779180000000,
+    "encrypted": false,
+    "plainText": "Hello"
   }
 }
 ```
 
-| 字段 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| channel | string | 是 | 目标频道名称 |
-| event | string | 否 | 事件类型，默认 "message" |
-| data | any | 是 | 发送的数据 |
-
-**响应**
+响应：
 
 ```json
 {
   "success": true,
-  "recipients": 5
+  "recipients": 2
 }
 ```
 
-**错误响应**
+如果频道不存在或没有订阅者，会返回：
 
 ```json
 {
@@ -204,115 +116,99 @@ POST /api/publish
 }
 ```
 
----
+### 上传文件
 
-#### 获取统计信息
-
+```http
+POST /api/upload
+Content-Type: <file mime>
+X-File-Name: <url-encoded filename>
 ```
-GET /api/stats
+
+请求体为文件原始二进制。
+
+示例：
+
+```bash
+curl -X POST http://localhost:8000/api/upload \
+  -H "Content-Type: image/png" \
+  -H "X-File-Name: demo.png" \
+  --data-binary @demo.png
 ```
 
-**响应**
+响应：
 
 ```json
 {
-  "totalConnections": 5,
-  "channels": [
-    { "name": "news", "connections": 3 },
-    { "name": "orders", "connections": 2 }
-  ]
+  "name": "demo.png",
+  "type": "image/png",
+  "size": 1024,
+  "url": "/uploads/1779180000000-uuid-demo.png"
 }
 ```
 
----
+上传文件保存在 `uploads/`，并通过 `/uploads/*` 对外提供访问。
 
-## 使用示例
+### 创建频道
 
-### curl 命令
-
-```bash
-# 订阅频道
-curl -N http://localhost:3000/sse/news
-
-# 发布消息
-curl -X POST http://localhost:3000/api/publish \
-  -H "Content-Type: application/json" \
-  -d '{"channel":"news","event":"message","data":{"title":"Hello","content":"World"}}'
-
-# 列出频道
-curl http://localhost:3000/api/channels
-
-# 获取统计
-curl http://localhost:3000/api/stats
+```http
+POST /api/channels
+Content-Type: application/json
 ```
 
-### JavaScript 客户端
-
-```javascript
-// 订阅频道
-const eventSource = new EventSource('http://localhost:3000/sse/news');
-
-eventSource.onopen = () => console.log('Connected to news channel');
-
-eventSource.onmessage = (event) => {
-  console.log('Received:', JSON.parse(event.data));
-};
-
-eventSource.addEventListener('ping', (event) => {
-  console.log('Heartbeat:', JSON.parse(event.data));
-};
-
-eventSource.onerror = () => {
-  console.log('Connection lost, reconnecting...');
-};
-
-// 发布消息
-async function publish(channel, data) {
-  const res = await fetch('http://localhost:3000/api/publish', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ channel, event: 'message', data })
-  });
-  return res.json();
+```json
+{
+  "name": "news"
 }
-
-publish('news', { title: 'Hello', content: 'World' });
 ```
 
-### 动态频道示例
+### 删除频道
 
-```javascript
-// 按用户ID订阅
-const userChannel = new EventSource('http://localhost:3000/sse/user_123');
-
-// 按主题订阅
-const orderChannel = new EventSource('http://localhost:3000/sse/orders');
-
-// 推送消息给指定用户
-await publish('user_123', { type: 'notification', message: '您有新消息' });
+```http
+DELETE /api/channels/:name
 ```
 
----
+### 列出频道
 
-## 配置
+```http
+GET /api/channels
+```
+
+### 获取统计
+
+```http
+GET /api/stats
+```
+
+## 环境变量
 
 | 环境变量 | 默认值 | 说明 |
-|----------|--------|------|
-| PORT | 3000 | 服务器端口 |
-| ALLOWED_ORIGINS | * | 允许的跨域来源，多个用逗号分隔 |
+| --- | --- | --- |
+| PORT | 3000 | 服务端口，`npm start` 脚本里设置为 8000 |
+| ALLOWED_ORIGINS | `*` | CORS 允许来源，多个用逗号分隔 |
+| BODY_LIMIT | `25mb` | JSON/urlencoded 请求体限制 |
+| UPLOAD_DIR | `uploads/` | 上传文件保存目录 |
+| UPLOAD_LIMIT | `25mb` | 单个上传请求大小限制 |
+| LOG_DIR | `logs/` | 日志目录 |
+| ACCESS_LOG_FILE | `access.log` | 访问日志文件名基准 |
+| LOG_LEVEL | `info` | 日志级别 |
+| SSE_MESSAGE_LOGGING | `false` | 是否记录每条发布消息 |
+
+## 部署示例
+
+### PM2
 
 ```bash
-# 单域名
-ALLOWED_ORIGINS=https://example.com npm start
-
-# 多域名
-ALLOWED_ORIGINS=https://example.com,https://app.example.com npm start
-
-# 允许所有
-ALLOWED_ORIGINS='*' npm start
+pm2 start npm --name sse-server -- start
+pm2 save
 ```
 
----
+### Caddy 反代
+
+```caddyfile
+sse.0x88.name {
+    reverse_proxy 127.0.0.1:8000
+}
+```
 
 ## 测试
 

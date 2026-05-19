@@ -1,2 +1,9 @@
 node_modules/
-www/
+logs/
+uploads/
+www/*
+!www/
+!www/index.html
+!www/chat.css
+!www/chat.js
+!www/help.txt

@@ -4,10 +4,12 @@ const path = require('path')
 const { SSEManager } = require('./sse/manager')
 const { createSSERoutes } = require('./routes/sse')
 const { createAPIRoutes } = require('./routes/api')
+const { createUploadRoutes, UPLOAD_DIR } = require('./routes/upload')
 const { accessLogger } = require('./logger')
 
 const app = express()
 const PORT = process.env.PORT || 3000
+const BODY_LIMIT = process.env.BODY_LIMIT || '25mb'
 const ALLOWED_ORIGINS = process.env.ALLOWED_ORIGINS ? process.env.ALLOWED_ORIGINS.split(',') : ['*']
 const corsOptions = {
   origin(origin, callback) {
@@ -26,8 +28,9 @@ app.disable('x-powered-by')
 app.use(cors(corsOptions))
 app.options('*', cors(corsOptions))
 app.use(accessLogger)
-app.use(express.json({ limit: '10mb' }))
-app.use(express.urlencoded({ extended: true, limit: '10mb' }))
+app.use('/api/upload', createUploadRoutes())
+app.use(express.json({ limit: BODY_LIMIT }))
+app.use(express.urlencoded({ extended: true, limit: BODY_LIMIT }))
 
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff')
@@ -37,9 +40,18 @@ app.use((req, res, next) => {
 })
 
 app.use(express.static(path.join(__dirname, '../www'), {
-  maxAge: '1h',
+  maxAge: 0,
   etag: true,
   lastModified: true,
+  setHeaders(res) {
+    res.setHeader('Cache-Control', 'no-cache')
+  },
+}))
+
+app.use('/uploads', express.static(UPLOAD_DIR, {
+  immutable: true,
+  maxAge: '30d',
+  fallthrough: false,
 }))
 
 const sseManager = new SSEManager()

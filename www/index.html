@@ -1,1 +1,117 @@
-/home/wind556/Documents/fluid/www/index.html
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SSE Chat</title>
+  <link rel="stylesheet" href="/chat.css">
+</head>
+<body>
+  <main class="app-shell">
+    <section class="chat-panel" aria-label="SSE 聊天室">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">S</span>
+          <div>
+            <h1>SSE Chat</h1>
+            <p id="connectionStatus" class="status">未连接</p>
+          </div>
+        </div>
+        <div class="toolbar">
+          <button id="clearButton" class="icon-button" type="button" title="断开连接" aria-label="断开连接">
+            ×
+          </button>
+          <input id="fileInput" class="file-input" name="file" type="file">
+          <button id="uploadButton" class="icon-button" type="button" title="上传文件" aria-label="上传文件" data-icon="upload">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 16V4"></path>
+              <path d="m7 9 5-5 5 5"></path>
+              <path d="M20 16v4H4v-4"></path>
+            </svg>
+          </button>
+          <button id="reconnectButton" class="icon-button" type="button" title="重新连接" aria-label="重新连接">
+            ↻
+          </button>
+        </div>
+      </header>
+
+      <section class="workspace">
+        <aside class="control-panel" aria-label="聊天室设置">
+          <div class="control-heading">
+            <h2>Room</h2>
+            <p>本地保存配置</p>
+          </div>
+          <form id="settingsForm" class="settings" autocomplete="off">
+            <label>
+              <span>聊天室</span>
+              <input id="roomInput" name="room" type="text" maxlength="80" required placeholder="general">
+            </label>
+            <label>
+              <span>密码</span>
+              <div class="password-field">
+                <input id="passwordInput" name="password" type="password" maxlength="128" placeholder="留空则明文发送">
+                <span class="password-tools">
+                  <button id="togglePasswordButton" class="field-button" type="button" title="显示密码" aria-label="显示密码" data-icon="eye"></button>
+                  <button id="copyPasswordButton" class="field-button" type="button" title="复制密码" aria-label="复制密码" data-icon="copy"></button>
+                </span>
+              </div>
+            </label>
+            <label>
+              <span>昵称</span>
+              <input id="nameInput" name="name" type="text" maxlength="40" placeholder="访客">
+            </label>
+            <label>
+              <span>最多消息</span>
+              <input id="maxMessagesInput" name="maxMessages" type="number" min="20" max="1000" step="10" required>
+            </label>
+            <button type="submit">保存并连接</button>
+          </form>
+        </aside>
+
+        <section class="conversation" aria-label="聊天内容">
+          <div id="messages" class="messages" aria-live="polite">
+            <div id="dropHint" class="drop-hint">释放发送文件或图片</div>
+          </div>
+
+          <form id="messageForm" class="composer" autocomplete="off">
+            <textarea id="messageInput" name="message" rows="3" placeholder="输入消息，Enter 发送，Shift+Enter 换行"></textarea>
+            <button id="clipboardButton" class="clipboard-button" type="button" title="发送剪切板" aria-label="发送剪切板" data-icon="clipboard"></button>
+            <button id="sendButton" class="send-button" type="submit" title="发送" aria-label="发送" data-icon="send"></button>
+            <p id="selectedFile" class="selected-file" aria-live="polite"></p>
+          </form>
+        </section>
+      </section>
+    </section>
+  </main>
+
+  <template id="messageTemplate">
+    <article class="message">
+      <div class="message-head">
+        <strong class="sender"></strong>
+        <span class="time"></span>
+        <span class="lock-state"></span>
+      </div>
+      <p class="message-text"></p>
+      <div class="attachment"></div>
+      <div class="message-actions">
+        <button class="copy-button" type="button" title="复制消息" aria-label="复制消息"></button>
+        <button class="delete-button" type="button" title="删除消息" aria-label="删除消息"></button>
+      </div>
+    </article>
+  </template>
+
+  <div id="imageViewer" class="image-viewer" aria-hidden="true">
+    <div class="image-viewer-backdrop" data-close-viewer></div>
+    <figure class="image-viewer-dialog" role="dialog" aria-modal="true" aria-label="图片预览">
+      <button id="closeImageViewer" class="viewer-close" type="button" title="关闭" aria-label="关闭">×</button>
+      <img id="viewerImage" class="viewer-image" alt="">
+      <figcaption class="viewer-caption">
+        <span id="viewerName"></span>
+        <a id="viewerDownload" class="viewer-download" href="#" download>下载</a>
+      </figcaption>
+    </figure>
+  </div>
+
+  <script src="/chat.js" defer></script>
+</body>
+</html>
